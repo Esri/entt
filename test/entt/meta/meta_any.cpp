@@ -5,99 +5,95 @@
 #include <memory>
 #include <utility>
 #include <gtest/gtest.h>
+#include <entt/core/any.hpp>
 #include <entt/core/hashed_string.hpp>
+#include <entt/locator/locator.hpp>
+#include <entt/meta/context.hpp>
 #include <entt/meta/factory.hpp>
 #include <entt/meta/meta.hpp>
 #include <entt/meta/resolve.hpp>
 #include "../../common/config.h"
 #include "../../common/linter.hpp"
-#include "../../common/non_comparable.h"
-
-struct clazz {
-    void member(int iv) {
-        value = iv;
-    }
-
-    static char func() {
-        return 'c';
-    }
-
-    operator int() const {
-        return value;
-    }
-
-    int value{0};
-};
-
-struct empty {
-    empty() = default;
-
-    empty(const empty &) = default;
-    empty &operator=(const empty &) = default;
-
-    virtual ~empty() {
-        ++destructor_counter;
-    }
-
-    static void destroy(empty &) {
-        ++destroy_counter;
-    }
-
-    inline static int destroy_counter = 0;    // NOLINT
-    inline static int destructor_counter = 0; // NOLINT
-};
-
-struct fat: empty {
-    fat()
-        : value{.0, .0, .0, .0} {}
-
-    fat(double v1, double v2, double v3, double v4)
-        : value{v1, v2, v3, v4} {}
-
-    ~fat() override = default;
-
-    fat(const fat &) = default;
-    fat &operator=(const fat &) = default;
-
-    bool operator==(const fat &other) const {
-        return (value == other.value);
-    }
-
-    std::array<double, 4u> value{};
-};
-
-enum class enum_class : std::uint8_t {
-    foo = 0u,
-    bar = 1u
-};
-
-struct unmanageable {
-    unmanageable()
-        : value{std::make_unique<int>(3)} {}
-
-    ~unmanageable() = default;
-
-    unmanageable(const unmanageable &) = delete;
-    unmanageable(unmanageable &&) = delete;
-
-    unmanageable &operator=(const unmanageable &) = delete;
-    unmanageable &operator=(unmanageable &&) = delete;
-
-    std::unique_ptr<int> value;
-};
+#include "../../common/value_type.h"
 
 struct MetaAny: ::testing::Test {
+    struct clazz {
+        void member(int iv) {
+            value = iv;
+        }
+
+        static char func() {
+            return 'c';
+        }
+
+        operator int() const {
+            return value;
+        }
+
+        int value{0};
+    };
+
+    struct empty {
+        empty() = default;
+
+        empty(const empty &) = default;
+        empty &operator=(const empty &) = default;
+
+        virtual ~empty() {
+            ++counter;
+        }
+
+        inline static int counter = 0; // NOLINT
+    };
+
+    struct fat: empty {
+        fat()
+            : value{.0, .0, .0, .0} {}
+
+        fat(double v1, double v2, double v3, double v4)
+            : value{v1, v2, v3, v4} {}
+
+        ~fat() override = default;
+
+        fat(const fat &) = default;
+        fat &operator=(const fat &) = default;
+
+        bool operator==(const fat &other) const {
+            return (value == other.value);
+        }
+
+        std::array<double, 4u> value{};
+    };
+
+    enum class enum_class : std::uint8_t {
+        foo = 0u,
+        bar = 1u
+    };
+
+    struct unmanageable {
+        unmanageable()
+            : value{std::make_unique<int>(3)} {}
+
+        ~unmanageable() = default;
+
+        unmanageable(const unmanageable &) = delete;
+        unmanageable(unmanageable &&) = delete;
+
+        unmanageable &operator=(const unmanageable &) = delete;
+        unmanageable &operator=(unmanageable &&) = delete;
+
+        std::unique_ptr<int> value;
+    };
+
     void SetUp() override {
         using namespace entt::literals;
 
         entt::meta_factory<empty>{}
-            .type("empty"_hs)
-            .dtor<empty::destroy>();
+            .type("empty"_hs);
 
         entt::meta_factory<fat>{}
             .type("fat"_hs)
-            .base<empty>()
-            .dtor<fat::destroy>();
+            .base<empty>();
 
         entt::meta_factory<clazz>{}
             .type("clazz"_hs)
@@ -106,8 +102,7 @@ struct MetaAny: ::testing::Test {
             .func<clazz::func>("func"_hs)
             .conv<int>();
 
-        empty::destroy_counter = 0;
-        empty::destructor_counter = 0;
+        empty::counter = 0;
     }
 
     void TearDown() override {
@@ -136,6 +131,22 @@ TEST_F(MetaAny, Empty) {
     ASSERT_FALSE(std::as_const(any).as_associative_container());
 }
 
+TEST_F(MetaAny, EmptyAsRef) {
+    entt::meta_any any{};
+
+    ASSERT_FALSE(any);
+    ASSERT_FALSE(any.type());
+    ASSERT_EQ(any.base().data(), nullptr);
+    ASSERT_EQ(any, entt::meta_any{});
+
+    auto other = any.as_ref();
+
+    ASSERT_FALSE(other);
+    ASSERT_FALSE(other.type());
+    ASSERT_EQ(other.base().data(), nullptr);
+    ASSERT_EQ(other, entt::meta_any{});
+}
+
 TEST_F(MetaAny, Context) {
     entt::meta_any any{};
     const entt::meta_ctx ctx{};
@@ -149,15 +160,43 @@ TEST_F(MetaAny, Context) {
     ASSERT_EQ(&any.context(), &ctx);
 }
 
+TEST_F(MetaAny, Type) {
+    using namespace entt::literals;
+
+    entt::meta_ctx ctx{};
+
+    entt::meta_factory<clazz>{ctx, "other"_hs}
+        .data<nullptr, &clazz::value>("value"_hs);
+
+    entt::meta_any any{clazz{}};
+    const auto type = entt::resolve(ctx, "other"_hs);
+
+    ASSERT_EQ(any.type(), entt::resolve<clazz>());
+    ASSERT_NE(any.type(), entt::resolve<clazz>(ctx));
+
+    ASSERT_NE(type, entt::resolve<clazz>());
+    ASSERT_NE(type, entt::resolve<clazz>(ctx));
+
+    ASSERT_NE(&any.context(), &ctx);
+    ASSERT_EQ(&any.context(), &entt::locator<entt::meta_ctx>::value());
+    ASSERT_FALSE(any.type().data("value"_hs).is_const());
+
+    any.type(type);
+
+    ASSERT_EQ(&any.context(), &ctx);
+    ASSERT_NE(&any.context(), &entt::locator<entt::meta_ctx>::value());
+    ASSERT_TRUE(any.type().data("value"_hs).is_const());
+}
+
 TEST_F(MetaAny, SBO) {
     entt::meta_any any{'c'};
 
     ASSERT_TRUE(any);
     ASSERT_TRUE(any.base().owner());
-    ASSERT_EQ(any.policy(), entt::meta_any_policy::embedded);
+    ASSERT_EQ(any.base().policy(), entt::any_policy::embedded);
     ASSERT_FALSE(any.try_cast<std::size_t>());
     ASSERT_EQ(any.cast<char>(), 'c');
-    ASSERT_NE(any.data(), nullptr);
+    ASSERT_NE(any.base().data(), nullptr);
     ASSERT_EQ(any, entt::meta_any{'c'});
     ASSERT_NE(entt::meta_any{'h'}, any);
 }
@@ -168,10 +207,10 @@ TEST_F(MetaAny, NoSBO) {
 
     ASSERT_TRUE(any);
     ASSERT_TRUE(any.base().owner());
-    ASSERT_EQ(any.policy(), entt::meta_any_policy::dynamic);
+    ASSERT_EQ(any.base().policy(), entt::any_policy::dynamic);
     ASSERT_FALSE(any.try_cast<std::size_t>());
     ASSERT_EQ(any.cast<fat>(), instance);
-    ASSERT_NE(any.data(), nullptr);
+    ASSERT_NE(any.base().data(), nullptr);
     ASSERT_EQ(any, entt::meta_any{instance});
     ASSERT_NE(any, fat{});
 }
@@ -194,7 +233,7 @@ TEST_F(MetaAny, SBOInPlaceConstruction) {
 
     ASSERT_TRUE(other);
     ASSERT_FALSE(other.base().owner());
-    ASSERT_EQ(other.policy(), entt::any_policy::ref);
+    ASSERT_EQ(other.base().policy(), entt::any_policy::ref);
     ASSERT_FALSE(other.try_cast<std::size_t>());
     ASSERT_EQ(other.cast<int>(), 2);
     ASSERT_NE(other.base().data(), nullptr);
@@ -371,15 +410,17 @@ TEST_F(MetaAny, SBOMoveAssignment) {
     ASSERT_NE(other, entt::meta_any{0});
 }
 
-TEST_F(MetaAnyDeathTest, SBOSelfMoveAssignment) {
+TEST_F(MetaAny, SBOSelfMoveAssignment) {
     entt::meta_any any{3};
 
     // avoid warnings due to self-assignment
     any = std::move(*&any);
 
-    ASSERT_FALSE(any);
-    ASSERT_FALSE(any.type());
-    ASSERT_EQ(any.base().data(), nullptr);
+    ASSERT_TRUE(any);
+    ASSERT_FALSE(any.try_cast<std::size_t>());
+    ASSERT_EQ(any.cast<int>(), 3);
+    ASSERT_EQ(any, entt::meta_any{3});
+    ASSERT_NE(any, entt::meta_any{0});
 }
 
 TEST_F(MetaAny, SBODirectAssignment) {
@@ -526,7 +567,7 @@ TEST_F(MetaAny, NoSBOInPlaceConstruction) {
 
     ASSERT_TRUE(other);
     ASSERT_FALSE(other.base().owner());
-    ASSERT_EQ(other.policy(), entt::any_policy::ref);
+    ASSERT_EQ(other.base().policy(), entt::any_policy::ref);
     ASSERT_FALSE(other.try_cast<std::size_t>());
     ASSERT_EQ(other.cast<fat>(), instance);
     ASSERT_NE(other.base().data(), nullptr);
@@ -705,16 +746,18 @@ TEST_F(MetaAny, NoSBOMoveAssignment) {
     ASSERT_NE(other, fat{});
 }
 
-TEST_F(MetaAnyDeathTest, NoSBOSelfMoveAssignment) {
+TEST_F(MetaAny, NoSBOSelfMoveAssignment) {
     const fat instance{.1, .2, .3, .4};
     entt::meta_any any{instance};
 
     // avoid warnings due to self-assignment
     any = std::move(*&any);
 
-    ASSERT_FALSE(any);
-    ASSERT_FALSE(any.type());
-    ASSERT_EQ(any.base().data(), nullptr);
+    ASSERT_TRUE(any);
+    ASSERT_FALSE(any.try_cast<std::size_t>());
+    ASSERT_EQ(any.cast<fat>(), instance);
+    ASSERT_EQ(any, entt::meta_any{instance});
+    ASSERT_NE(any, fat{});
 }
 
 TEST_F(MetaAny, NoSBODirectAssignment) {
@@ -961,15 +1004,16 @@ TEST_F(MetaAny, VoidMoveAssignment) {
     ASSERT_EQ(other, entt::meta_any{std::in_place_type<void>});
 }
 
-TEST_F(MetaAnyDeathTest, VoidSelfMoveAssignment) {
+TEST_F(MetaAny, VoidSelfMoveAssignment) {
     entt::meta_any any{std::in_place_type<void>};
 
     // avoid warnings due to self-assignment
     any = std::move(*&any);
 
-    ASSERT_FALSE(any);
-    ASSERT_FALSE(any.type());
-    ASSERT_EQ(any.base().data(), nullptr);
+    ASSERT_TRUE(any);
+    ASSERT_FALSE(any.try_cast<std::size_t>());
+    ASSERT_EQ(any.type(), entt::resolve<void>());
+    ASSERT_EQ(any, entt::meta_any{std::in_place_type<void>});
 }
 
 TEST_F(MetaAny, SBOMoveInvalidate) {
@@ -1021,8 +1065,7 @@ TEST_F(MetaAny, SBODestruction) {
         any = std::move(other);
     }
 
-    ASSERT_EQ(empty::destroy_counter, 3);
-    ASSERT_EQ(empty::destructor_counter, 6);
+    ASSERT_EQ(empty::counter, 6);
 }
 
 TEST_F(MetaAny, NoSBODestruction) {
@@ -1034,8 +1077,7 @@ TEST_F(MetaAny, NoSBODestruction) {
         any = std::move(other);
     }
 
-    ASSERT_EQ(fat::destroy_counter, 3);
-    ASSERT_EQ(empty::destructor_counter, 4);
+    ASSERT_EQ(empty::counter, 4);
 }
 
 TEST_F(MetaAny, VoidDestruction) {
@@ -1328,15 +1370,20 @@ TEST_F(MetaAny, Cast) {
 }
 
 TEST_F(MetaAny, AllowCast) {
+    entt::meta_any any{};
     entt::meta_any instance{clazz{}};
     entt::meta_any other{fat{}};
     entt::meta_any arithmetic{3};
     auto as_cref = entt::forward_as_meta(arithmetic.cast<const int &>());
 
+    ASSERT_FALSE(any);
     ASSERT_TRUE(instance);
     ASSERT_TRUE(other);
     ASSERT_TRUE(arithmetic);
     ASSERT_TRUE(as_cref);
+
+    ASSERT_FALSE(any.allow_cast<clazz>());
+    ASSERT_FALSE(std::as_const(any).allow_cast<clazz>());
 
     ASSERT_TRUE(instance.allow_cast<clazz>());
     ASSERT_TRUE(instance.allow_cast<clazz &>());
@@ -1386,15 +1433,19 @@ TEST_F(MetaAny, AllowCast) {
 }
 
 TEST_F(MetaAny, OpaqueAllowCast) {
+    entt::meta_any any{};
     entt::meta_any instance{clazz{}};
     entt::meta_any other{fat{}};
     entt::meta_any arithmetic{3};
     auto as_cref = entt::forward_as_meta(arithmetic.cast<const int &>());
 
+    ASSERT_FALSE(any);
     ASSERT_TRUE(instance);
     ASSERT_TRUE(other);
     ASSERT_TRUE(arithmetic);
     ASSERT_TRUE(as_cref);
+
+    ASSERT_FALSE(any.allow_cast(entt::resolve<clazz>()));
 
     ASSERT_TRUE(instance.allow_cast(entt::resolve<clazz>()));
     ASSERT_EQ(instance.type(), entt::resolve<clazz>());
@@ -1593,4 +1644,25 @@ TEST_F(MetaAny, ForwardAsMeta) {
 
     ASSERT_NE(any.base().data(), &value);
     ASSERT_EQ(ref.base().data(), &value);
+}
+
+TEST_F(MetaAny, NonCopyableType) {
+    const std::unique_ptr<int> value{};
+    entt::meta_any any{std::in_place_type<std::unique_ptr<int>>};
+    entt::meta_any other = entt::forward_as_meta(value);
+
+    ASSERT_TRUE(any);
+    ASSERT_TRUE(other);
+
+    ASSERT_FALSE(any.assign(std::move(other)));
+
+    entt::meta_any copy{any};
+
+    ASSERT_TRUE(any);
+    ASSERT_FALSE(copy);
+
+    copy = any;
+
+    ASSERT_TRUE(any);
+    ASSERT_FALSE(copy);
 }

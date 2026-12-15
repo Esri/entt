@@ -1,5 +1,6 @@
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <gtest/gtest.h>
 #include <entt/core/hashed_string.hpp>
@@ -15,91 +16,77 @@
 #include "../../common/config.h"
 #include "../../common/meta_traits.h"
 
-struct base {
-    virtual ~base() = default;
-
-    static void destroy(base &) {
-        ++counter;
-    }
-
-    inline static int counter = 0; // NOLINT
-    int value{3};
-};
-
-struct derived: base {
-    derived() = default;
-};
-
-struct clazz {
-    operator int() const {
-        return h;
-    }
-
-    int i{0};
-    const int j{1}; // NOLINT
-    base instance{};
-    inline static int h{2};       // NOLINT
-    inline static const int k{3}; // NOLINT
-};
-
-struct setter_getter {
-    int setter(double val) {
-        return value = static_cast<int>(val);
-    }
-
-    [[nodiscard]] int getter() const {
-        return value;
-    }
-
-    int setter_with_ref(const int &val) {
-        return value = val;
-    }
-
-    [[nodiscard]] const int &getter_with_ref() const {
-        return value;
-    }
-
-    static int static_setter(setter_getter &type, int value) {
-        return type.value = value;
-    }
-
-    static int static_getter(const setter_getter &type) {
-        return type.value;
-    }
-
-    int value{0};
-};
-
-struct multi_setter {
-    void from_double(double val) {
-        value = static_cast<int>(val);
-    }
-
-    void from_string(const char *val) {
-        value = std::atoi(val);
-    }
-
-    int value{0};
-};
-
-struct array {
-    inline static int global[2]; // NOLINT
-    int local[4];                // NOLINT
-};
-
 struct MetaData: ::testing::Test {
+    struct base {
+        virtual ~base() = default;
+        int value{3};
+    };
+
+    struct derived: base {};
+
+    struct clazz {
+        operator int() const {
+            return h;
+        }
+
+        int i{0};
+        const int j{1}; // NOLINT
+        base instance{};
+        inline static int h{2};       // NOLINT
+        inline static const int k{3}; // NOLINT
+    };
+
+    struct setter_getter {
+        int setter(double val) {
+            return value = static_cast<int>(val);
+        }
+
+        [[nodiscard]] int getter() const {
+            return value;
+        }
+
+        int setter_with_ref(const int &val) {
+            return value = val;
+        }
+
+        [[nodiscard]] const int &getter_with_ref() const {
+            return value;
+        }
+
+        int setter_multi_arg(int val, double add, double mul) {
+            return value = static_cast<int>((val + add) * mul);
+        }
+
+        [[nodiscard]] int getter_multi_arg(int mul) const {
+            return value * mul;
+        }
+
+        static int static_setter(setter_getter &type, int value) {
+            return type.value = value;
+        }
+
+        static int static_getter(const setter_getter &type) {
+            return type.value;
+        }
+
+        int value{0};
+    };
+
+    struct array {
+        inline static int global[2]; // NOLINT
+        int local[4];                // NOLINT
+    };
+
     void SetUp() override {
         using namespace entt::literals;
 
         entt::meta_factory<base>{}
             .type("base"_hs)
-            .dtor<base::destroy>()
             .data<&base::value>("value"_hs);
 
         entt::meta_factory<derived>{}
             .type("derived"_hs)
             .base<base>()
-            .dtor<derived::destroy>()
             .data<&base::value>("value_from_base"_hs);
 
         entt::meta_factory<clazz>{}
@@ -108,9 +95,9 @@ struct MetaData: ::testing::Test {
             .custom<char>('c')
             .traits(test::meta_traits::one | test::meta_traits::two | test::meta_traits::three)
             .data<&clazz::i, entt::as_cref_t>("ci"_hs)
-            .data<&clazz::j>("j"_hs)
+            .data<&clazz::j>("j")
             .traits(test::meta_traits::one)
-            .data<&clazz::h>("h"_hs)
+            .data<&clazz::h>("h"_hs, "hhh")
             .traits(test::meta_traits::two)
             .data<&clazz::k>("k"_hs)
             .traits(test::meta_traits::three)
@@ -119,25 +106,27 @@ struct MetaData: ::testing::Test {
             .data<&clazz::i, entt::as_void_t>("void"_hs)
             .conv<int>();
 
+        entt::meta_factory<clazz>{}
+            .data<&clazz::i, entt::as_is_t>("ir"_hs)
+            .data<&clazz::j, entt::as_is_t>("jc"_hs)
+            .data<&clazz::h, entt::as_is_t>("hr"_hs)
+            .data<&clazz::k, entt::as_is_t>("kc"_hs)
+            .data<nullptr, &clazz::operator int, entt::as_is_t>("ov"_hs);
+
         entt::meta_factory<setter_getter>{}
             .type("setter_getter"_hs)
             .data<&setter_getter::static_setter, &setter_getter::static_getter>("x"_hs)
             .data<&setter_getter::setter, &setter_getter::getter>("y"_hs)
             .data<&setter_getter::static_setter, &setter_getter::getter>("z"_hs)
-            .data<&setter_getter::setter_with_ref, &setter_getter::getter_with_ref>("w"_hs)
-            .data<nullptr, &setter_getter::getter>("z_ro"_hs)
+            .data<&setter_getter::setter_with_ref, &setter_getter::getter_with_ref>("w")
+            .data<&setter_getter::setter_multi_arg, &setter_getter::getter_multi_arg>("multi"_hs)
+            .data<nullptr, &setter_getter::getter>("z_ro"_hs, "readonly")
             .data<nullptr, &setter_getter::value>("value"_hs);
-
-        entt::meta_factory<multi_setter>{}
-            .type("multi_setter"_hs)
-            .data<entt::value_list<&multi_setter::from_double, &multi_setter::from_string>, &multi_setter::value>("value"_hs);
 
         entt::meta_factory<array>{}
             .type("array"_hs)
             .data<&array::global>("global"_hs)
             .data<&array::local>("local"_hs);
-
-        base::counter = 0;
     }
 
     void TearDown() override {
@@ -146,22 +135,6 @@ struct MetaData: ::testing::Test {
 };
 
 using MetaDataDeathTest = MetaData;
-
-TEST_F(MetaData, SafeWhenEmpty) {
-    const entt::meta_data data{};
-
-    ASSERT_FALSE(data);
-    ASSERT_EQ(data, entt::meta_data{});
-    ASSERT_EQ(data.arity(), 0u);
-    ASSERT_FALSE(data.is_const());
-    ASSERT_FALSE(data.is_static());
-    ASSERT_EQ(data.type(), entt::meta_type{});
-    ASSERT_FALSE(data.set({}, 0));
-    ASSERT_FALSE(data.get({}));
-    ASSERT_EQ(data.arg(0u), entt::meta_type{});
-    ASSERT_EQ(data.traits<test::meta_traits>(), test::meta_traits::none);
-    ASSERT_EQ(static_cast<const char *>(data.custom()), nullptr);
-}
 
 TEST_F(MetaData, UserTraits) {
     using namespace entt::literals;
@@ -200,6 +173,21 @@ ENTT_DEBUG_TEST_F(MetaDataDeathTest, Custom) {
     ASSERT_DEATH([[maybe_unused]] const char value = entt::resolve<clazz>().data("j"_hs).custom(), "");
 }
 
+TEST_F(MetaData, Name) {
+    using namespace entt::literals;
+
+    const entt::meta_type type = entt::resolve<clazz>();
+    const entt::meta_type other = entt::resolve<setter_getter>();
+
+    ASSERT_EQ(type.data("i"_hs).name(), std::string_view{});
+    ASSERT_EQ(type.data("j"_hs).name(), std::string_view{"j"});
+    ASSERT_EQ(type.data("h"_hs).name(), std::string_view{"hhh"});
+
+    ASSERT_EQ(other.data("z"_hs).name(), std::string_view{});
+    ASSERT_EQ(other.data("w"_hs).name(), std::string_view{"w"});
+    ASSERT_EQ(other.data("z_ro"_hs).name(), std::string_view{"readonly"});
+}
+
 TEST_F(MetaData, Comparison) {
     using namespace entt::literals;
 
@@ -220,9 +208,11 @@ TEST_F(MetaData, NonConst) {
     clazz instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_FALSE(data.is_const());
     ASSERT_FALSE(data.is_static());
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
@@ -237,9 +227,11 @@ TEST_F(MetaData, Const) {
     clazz instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_TRUE(data.is_const());
     ASSERT_FALSE(data.is_static());
     ASSERT_EQ(data.get(instance).cast<int>(), 1);
@@ -253,9 +245,11 @@ TEST_F(MetaData, Static) {
     auto data = entt::resolve<clazz>().data("h"_hs);
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_FALSE(data.is_const());
     ASSERT_TRUE(data.is_static());
     ASSERT_EQ(data.get({}).cast<int>(), 2);
@@ -269,9 +263,11 @@ TEST_F(MetaData, ConstStatic) {
     auto data = entt::resolve<clazz>().data("k"_hs);
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_TRUE(data.is_const());
     ASSERT_TRUE(data.is_static());
     ASSERT_EQ(data.get({}).cast<int>(), 3);
@@ -285,9 +281,11 @@ TEST_F(MetaData, Literal) {
     auto data = entt::resolve<clazz>().data("l"_hs);
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<char>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<char>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<char>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_TRUE(data.is_const());
     ASSERT_TRUE(data.is_static());
     ASSERT_EQ(data.get({}).cast<char>(), 'c');
@@ -314,6 +312,18 @@ TEST_F(MetaData, GetInvalidArg) {
     ASSERT_FALSE(entt::resolve<clazz>().data("i"_hs).get(instance));
 }
 
+TEST_F(MetaData, GetUnnecessaryArgs) {
+    using namespace entt::literals;
+
+    entt::meta_any any{clazz{}};
+    any.cast<clazz &>().i = 3;
+    const auto value = entt::resolve<clazz>().data("i"_hs).get(any, 2, 'c');
+
+    ASSERT_TRUE(value);
+    ASSERT_TRUE(static_cast<bool>(value.cast<int>()));
+    ASSERT_EQ(value.cast<int>(), 3);
+}
+
 TEST_F(MetaData, SetMetaAnyArg) {
     using namespace entt::literals;
 
@@ -335,10 +345,13 @@ TEST_F(MetaData, SetCast) {
     using namespace entt::literals;
 
     clazz instance{};
+    derived other{};
 
-    ASSERT_EQ(base::counter, 0);
-    ASSERT_TRUE(entt::resolve<clazz>().data("base"_hs).set(instance, derived{}));
-    ASSERT_EQ(base::counter, 1);
+    other.value = 1;
+
+    ASSERT_EQ(instance.instance.value, 3);
+    ASSERT_TRUE(entt::resolve<clazz>().data("base"_hs).set(instance, other));
+    ASSERT_EQ(instance.instance.value, 1);
 }
 
 TEST_F(MetaData, SetConvert) {
@@ -386,6 +399,17 @@ TEST_F(MetaData, SetByConstRef) {
     ASSERT_EQ(any.cast<clazz>().i, 3);
 }
 
+TEST_F(MetaData, SetUnnecessaryArgs) {
+    using namespace entt::literals;
+
+    entt::meta_any any{clazz{}};
+    const entt::meta_any value{1};
+
+    ASSERT_EQ(any.cast<clazz>().i, 0);
+    ASSERT_TRUE(entt::resolve<clazz>().data("i"_hs).set(any, value, 2, 'c'));
+    ASSERT_EQ(any.cast<clazz>().i, 1);
+}
+
 TEST_F(MetaData, SetterGetterAsFreeFunctions) {
     using namespace entt::literals;
 
@@ -393,9 +417,11 @@ TEST_F(MetaData, SetterGetterAsFreeFunctions) {
     setter_getter instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_FALSE(data.is_const());
     ASSERT_FALSE(data.is_static());
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
@@ -410,9 +436,11 @@ TEST_F(MetaData, SetterGetterAsMemberFunctions) {
     setter_getter instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<double>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<double>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_FALSE(data.is_const());
     ASSERT_FALSE(data.is_static());
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
@@ -429,9 +457,11 @@ TEST_F(MetaData, SetterGetterWithRefAsMemberFunctions) {
     setter_getter instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_FALSE(data.is_const());
     ASSERT_FALSE(data.is_static());
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
@@ -446,9 +476,11 @@ TEST_F(MetaData, SetterGetterMixed) {
     setter_getter instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_FALSE(data.is_const());
     ASSERT_FALSE(data.is_static());
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
@@ -463,9 +495,11 @@ TEST_F(MetaData, SetterGetterReadOnly) {
     setter_getter instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 0u);
+    ASSERT_EQ(data.set_arity(), 0u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::meta_type{});
+    ASSERT_EQ(data.set_arg(0u), entt::meta_type{});
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_TRUE(data.is_const());
     ASSERT_FALSE(data.is_static());
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
@@ -480,9 +514,11 @@ TEST_F(MetaData, SetterGetterReadOnlyDataMember) {
     setter_getter instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 0u);
+    ASSERT_EQ(data.set_arity(), 0u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::meta_type{});
+    ASSERT_EQ(data.set_arg(0u), entt::meta_type{});
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_TRUE(data.is_const());
     ASSERT_FALSE(data.is_static());
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
@@ -490,28 +526,54 @@ TEST_F(MetaData, SetterGetterReadOnlyDataMember) {
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
 }
 
-TEST_F(MetaData, MultiSetter) {
+TEST_F(MetaData, SetterGetterMultiArgs) {
     using namespace entt::literals;
 
-    auto data = entt::resolve<multi_setter>().data("value"_hs);
-    multi_setter instance{};
+    auto data = entt::resolve<setter_getter>().data("multi"_hs);
+    setter_getter instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 2u);
+    ASSERT_EQ(data.set_arity(), 3u);
+    ASSERT_EQ(data.get_arity(), 1u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<double>());
-    ASSERT_EQ(data.arg(1u), entt::resolve<const char *>());
-    ASSERT_EQ(data.arg(2u), entt::meta_type{});
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(1u), entt::resolve<double>());
+    ASSERT_EQ(data.set_arg(2u), entt::resolve<double>());
+    ASSERT_EQ(data.get_arg(0u), entt::resolve<int>());
     ASSERT_FALSE(data.is_const());
     ASSERT_FALSE(data.is_static());
+    ASSERT_FALSE(data.get(instance));
+    ASSERT_EQ(data.get(instance, 2).cast<int>(), 0);
+    ASSERT_FALSE(data.set(instance, 1));
+    ASSERT_FALSE(data.set(instance, 1, 2.0));
+    ASSERT_TRUE(data.set(instance, 0, 0.5, 2.0));
+    ASSERT_EQ(data.get(instance, 2).cast<int>(), 2);
+}
+
+TEST_F(MetaData, SetterGetterUnnecessaryArgs) {
+    using namespace entt::literals;
+
+    auto data = entt::resolve<setter_getter>().data("y"_hs);
+    setter_getter instance{};
+
+    ASSERT_TRUE(data);
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
-    ASSERT_TRUE(data.set(instance, 1));
-    ASSERT_EQ(data.get(instance).cast<int>(), 1);
-    ASSERT_TRUE(data.set(instance, 2.));
-    ASSERT_EQ(data.get(instance).cast<int>(), 2);
-    ASSERT_FALSE(data.set(instance, std::string{"3"}));
-    ASSERT_TRUE(data.set(instance, std::string{"3"}.c_str()));
-    ASSERT_EQ(data.get(instance).cast<int>(), 3);
+    ASSERT_TRUE(data.set(instance, 1., 2, 'c'));
+    ASSERT_EQ(data.get(instance, 2, 'c').cast<int>(), 1);
+    ASSERT_TRUE(data.set(instance, 3, 2, 'c'));
+    ASSERT_EQ(data.get(instance, 2, 'c').cast<int>(), 3);
+}
+
+TEST_F(MetaData, SetterGetterMultiArgsUnnecessaryArgs) {
+    using namespace entt::literals;
+
+    auto data = entt::resolve<setter_getter>().data("multi"_hs);
+    setter_getter instance{};
+
+    ASSERT_TRUE(data);
+    ASSERT_EQ(data.get(instance, 2, 1, 'c').cast<int>(), 0);
+    ASSERT_TRUE(data.set(instance, 0, 0.5, 2.0, 1, 'c'));
+    ASSERT_EQ(data.get(instance, 2, 1, 'c').cast<int>(), 2);
 }
 
 TEST_F(MetaData, ConstInstance) {
@@ -547,11 +609,13 @@ TEST_F(MetaData, ArrayStatic) {
     auto data = entt::resolve<array>().data("global"_hs);
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     // NOLINTBEGIN(*-avoid-c-arrays)
     ASSERT_EQ(data.type(), entt::resolve<int[2]>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int[2]>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int[2]>());
     // NOLINTEND(*-avoid-c-arrays)
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_FALSE(data.is_const());
     ASSERT_TRUE(data.is_static());
     ASSERT_TRUE(data.type().is_array());
@@ -565,11 +629,13 @@ TEST_F(MetaData, Array) {
     array instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     // NOLINTBEGIN(*-avoid-c-arrays)
     ASSERT_EQ(data.type(), entt::resolve<int[4]>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int[4]>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int[4]>());
     // NOLINTEND(*-avoid-c-arrays)
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_FALSE(data.is_const());
     ASSERT_FALSE(data.is_static());
     ASSERT_TRUE(data.type().is_array());
@@ -583,12 +649,52 @@ TEST_F(MetaData, AsVoid) {
     clazz instance{};
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_TRUE(data.set(instance, 1));
     ASSERT_EQ(instance.i, 1);
     ASSERT_EQ(data.get(instance), entt::meta_any{std::in_place_type<void>});
+}
+
+TEST_F(MetaData, AsIs) {
+    using namespace entt::literals;
+
+    auto type = entt::resolve<clazz>();
+    entt::meta_data data{};
+    clazz instance{};
+
+    data = type.data("ir"_hs);
+
+    ASSERT_TRUE(data);
+    ASSERT_EQ(data.type(), entt::resolve<int>());
+    ASSERT_EQ(data.get(instance).base().policy(), entt::any_policy::ref);
+
+    data = type.data("jc"_hs);
+
+    ASSERT_TRUE(data);
+    ASSERT_EQ(data.type(), entt::resolve<int>());
+    ASSERT_EQ(data.get(instance).base().policy(), entt::any_policy::cref);
+
+    data = type.data("hr"_hs);
+
+    ASSERT_TRUE(data);
+    ASSERT_EQ(data.type(), entt::resolve<int>());
+    ASSERT_EQ(data.get(instance).base().policy(), entt::any_policy::ref);
+
+    data = type.data("kc"_hs);
+
+    ASSERT_TRUE(data);
+    ASSERT_EQ(data.type(), entt::resolve<int>());
+    ASSERT_EQ(data.get(instance).base().policy(), entt::any_policy::cref);
+
+    data = type.data("ov"_hs);
+
+    ASSERT_TRUE(data);
+    ASSERT_EQ(data.type(), entt::resolve<int>());
+    ASSERT_EQ(data.get(instance).base().policy(), entt::any_policy::embedded);
 }
 
 TEST_F(MetaData, AsRef) {
@@ -598,9 +704,11 @@ TEST_F(MetaData, AsRef) {
     auto data = entt::resolve<clazz>().data("i"_hs);
 
     ASSERT_TRUE(data);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_EQ(instance.i, 0);
 
     data.get(instance).cast<int &>() = 3;
@@ -615,9 +723,11 @@ TEST_F(MetaData, AsConstRef) {
     auto data = entt::resolve<clazz>().data("ci"_hs);
 
     ASSERT_EQ(instance.i, 0);
-    ASSERT_EQ(data.arity(), 1u);
+    ASSERT_EQ(data.set_arity(), 1u);
+    ASSERT_EQ(data.get_arity(), 0u);
     ASSERT_EQ(data.type(), entt::resolve<int>());
-    ASSERT_EQ(data.arg(0u), entt::resolve<int>());
+    ASSERT_EQ(data.set_arg(0u), entt::resolve<int>());
+    ASSERT_FALSE(data.get_arg(0u));
     ASSERT_EQ(data.get(instance).cast<const int &>(), 0);
     ASSERT_EQ(data.get(instance).cast<int>(), 0);
     ASSERT_EQ(instance.i, 0);
