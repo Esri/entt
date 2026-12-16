@@ -1,28 +1,28 @@
 #ifndef ENTT_CORE_FWD_HPP
 #define ENTT_CORE_FWD_HPP
 
-#include <cstddef>
-#include <cstdint>
 #include "../config/config.h"
+#include "../stl/cstddef.hpp"
+#include "../stl/cstdint.hpp"
 
 namespace entt {
 
 /*! @brief Possible modes of an any object. */
-enum class any_policy : std::uint8_t {
-    /*! @brief Default mode, the object does not own any elements. */
+enum class any_policy : stl::uint8_t {
+    /*! @brief Default mode, no element available. */
     empty,
-    /*! @brief Owning mode, the object owns a dynamically allocated element. */
+    /*! @brief Owning mode, dynamically allocated element. */
     dynamic,
-    /*! @brief Owning mode, the object owns an embedded element. */
+    /*! @brief Owning mode, embedded element. */
     embedded,
-    /*! @brief Aliasing mode, the object _points_ to a non-const element. */
+    /*! @brief Aliasing mode, non-const reference. */
     ref,
-    /*! @brief Const aliasing mode, the object _points_ to a const element. */
+    /*! @brief Const aliasing mode, const reference. */
     cref
 };
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays)
-template<std::size_t Len = sizeof(double[2]), std::size_t = alignof(double[2])>
+template<stl::size_t Len = sizeof(double[2]), stl::size_t = alignof(double[2])>
 class basic_any;
 
 /*! @brief Alias declaration for type identifiers. */

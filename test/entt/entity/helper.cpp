@@ -2,25 +2,24 @@
 #include <entt/core/hashed_string.hpp>
 #include <entt/entity/component.hpp>
 #include <entt/entity/entity.hpp>
+#include <entt/entity/group.hpp>
 #include <entt/entity/helper.hpp>
 #include <entt/entity/mixin.hpp>
 #include <entt/entity/registry.hpp>
 #include <entt/entity/storage.hpp>
 #include <entt/entity/view.hpp>
 #include <entt/signal/sigh.hpp>
-#include "../../common/pointer_stable.h"
+#include "../../common/value_type.h"
 
-struct clazz {
-    void func(entt::registry &, entt::entity curr) {
-        entt = curr;
-    }
+struct Invoke: testing::Test {
+    struct clazz {
+        void func(entt::registry &, entt::entity curr) {
+            entt = curr;
+        }
 
-    entt::entity entt{entt::null};
+        entt::entity entt{entt::null};
+    };
 };
-
-void sigh_callback(int &value) {
-    ++value;
-}
 
 template<typename Type>
 struct ToEntity: testing::Test {
@@ -34,6 +33,12 @@ using ToEntityTypes = ::testing::Types<int, test::pointer_stable>;
 
 TYPED_TEST_SUITE(ToEntity, ToEntityTypes, );
 TYPED_TEST_SUITE(ToEntityDeprecated, ToEntityTypes, );
+
+struct SighHelper: testing::Test {
+    static void sigh_callback(int &value) {
+        ++value;
+    }
+};
 
 TEST(AsView, Functionalities) {
     entt::registry registry;
@@ -54,7 +59,7 @@ TEST(AsGroup, Functionalities) {
     ([](entt::group<entt::owned_t<const double>, entt::get_t<const char>, entt::exclude_t<const int>>) {})(entt::as_group{cregistry});
 }
 
-TEST(Invoke, Functionalities) {
+TEST_F(Invoke, Functionalities) {
     entt::registry registry;
     const auto entity = registry.create();
 
@@ -65,7 +70,7 @@ TEST(Invoke, Functionalities) {
 }
 
 TYPED_TEST(ToEntity, Functionalities) {
-    using value_type = typename TestFixture::type;
+    using value_type = TestFixture::type;
     using traits_type = entt::component_traits<value_type>;
 
     entt::registry registry;
@@ -120,7 +125,7 @@ TYPED_TEST(ToEntity, Functionalities) {
     ASSERT_EQ(entt::to_entity(storage, storage.get(other)), other);
 }
 
-TEST(SighHelper, Functionalities) {
+TEST_F(SighHelper, Functionalities) {
     using namespace entt::literals;
 
     entt::registry registry{};

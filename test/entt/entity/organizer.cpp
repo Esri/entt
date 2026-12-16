@@ -9,28 +9,33 @@
 #include <entt/entity/registry.hpp>
 #include <entt/entity/view.hpp>
 
-void ro_int_rw_char_double(entt::view<entt::get_t<const int, char>>, double &) {}
-void ro_char_rw_int(entt::group<entt::owned_t<int>, entt::get_t<const char>>) {}
-void ro_char_rw_double(entt::view<entt::get_t<const char>>, double &) {}
-void ro_int_double(entt::view<entt::get_t<const int>>, const double &) {}
-void sync_point(entt::registry &, entt::view<entt::get_t<const int>>) {}
+struct Organizer: testing::Test {
+    static void ro_int_rw_char_double(entt::view<entt::get_t<const int, char>>, double &) {}
+    static void ro_char_rw_int(entt::group<entt::owned_t<int>, entt::get_t<const char>>) {}
+    static void ro_char_rw_double(entt::view<entt::get_t<const char>>, double &) {}
+    static void ro_int_double(entt::view<entt::get_t<const int>>, const double &) {}
+    static void sync_point(entt::registry &, entt::view<entt::get_t<const int>>) {}
 
-struct clazz {
-    void ro_int_char_double(entt::view<entt::get_t<const int, const char>>, const double &) {}
-    void rw_int(entt::view<entt::get_t<int>>) {}
-    void rw_int_char(entt::view<entt::get_t<int, char>>) {}
-    void rw_int_char_double(entt::view<entt::get_t<int, char>>, double &) {}
+    struct clazz {
+        void ro_int_char_double(entt::view<entt::get_t<const int, const char>>, const double &) {}
+        void rw_int(entt::view<entt::get_t<int>>) {}
+        void rw_int_char(entt::view<entt::get_t<int, char>>) {}
+        void rw_int_char_double(entt::view<entt::get_t<int, char>>, double &) {}
 
-    static void ro_int_with_payload(const clazz &, entt::view<entt::get_t<const int>>) {}
-    static void ro_char_with_payload(const clazz &, entt::group<entt::owned_t<const char>>) {}
-    static void ro_int_char_with_payload(clazz &, entt::view<entt::get_t<const int, const char>>) {}
+        static void ro_int_with_payload(const clazz &, entt::view<entt::get_t<const int>>) {}
+        static void ro_char_with_payload(const clazz &, entt::group<entt::owned_t<const char>>) {}
+        static void ro_int_char_with_payload(clazz &, entt::view<entt::get_t<const int, const char>>) {}
+
+        static void const_registry_first(const entt::registry &, entt::view<entt::get_t<int>>) {}
+        static void const_registry_second(const entt::registry &, entt::view<entt::get_t<double>>) {}
+    };
+
+    static void to_args_integrity(entt::view<entt::get_t<int>> view, std::size_t &value, entt::registry &) {
+        value = view.size();
+    }
 };
 
-void to_args_integrity(entt::view<entt::get_t<int>> view, std::size_t &value, entt::registry &) {
-    value = view.size();
-}
-
-TEST(Organizer, EmplaceFreeFunction) {
+TEST_F(Organizer, EmplaceFreeFunction) {
     entt::organizer organizer;
     entt::registry registry;
 
@@ -88,7 +93,7 @@ TEST(Organizer, EmplaceFreeFunction) {
     ASSERT_EQ(graph[2u].out_edges()[0u], 3u);
 
     for(auto &&vertex: graph) {
-        typename entt::organizer::function_type *cb = vertex.callback();
+        entt::organizer::function_type *cb = vertex.callback();
         ASSERT_NO_THROW(cb(vertex.data(), registry));
     }
 
@@ -97,7 +102,7 @@ TEST(Organizer, EmplaceFreeFunction) {
     ASSERT_EQ(organizer.graph().size(), 0u);
 }
 
-TEST(Organizer, EmplaceMemberFunction) {
+TEST_F(Organizer, EmplaceMemberFunction) {
     entt::organizer organizer;
     entt::registry registry;
     clazz instance;
@@ -154,7 +159,7 @@ TEST(Organizer, EmplaceMemberFunction) {
     ASSERT_EQ(graph[2u].out_edges()[0u], 3u);
 
     for(auto &&vertex: graph) {
-        typename entt::organizer::function_type *cb = vertex.callback();
+        entt::organizer::function_type *cb = vertex.callback();
         ASSERT_NO_THROW(cb(vertex.data(), registry));
     }
 
@@ -163,7 +168,7 @@ TEST(Organizer, EmplaceMemberFunction) {
     ASSERT_EQ(organizer.graph().size(), 0u);
 }
 
-TEST(Organizer, EmplaceFreeFunctionWithPayload) {
+TEST_F(Organizer, EmplaceFreeFunctionWithPayload) {
     entt::organizer organizer;
     entt::registry registry;
     clazz instance;
@@ -227,7 +232,7 @@ TEST(Organizer, EmplaceFreeFunctionWithPayload) {
     ASSERT_EQ(graph[3u].out_edges()[0u], 4u);
 
     for(auto &&vertex: graph) {
-        typename entt::organizer::function_type *cb = vertex.callback();
+        entt::organizer::function_type *cb = vertex.callback();
         ASSERT_NO_THROW(cb(vertex.data(), registry));
     }
 
@@ -236,7 +241,7 @@ TEST(Organizer, EmplaceFreeFunctionWithPayload) {
     ASSERT_EQ(organizer.graph().size(), 0u);
 }
 
-TEST(Organizer, EmplaceDirectFunction) {
+TEST_F(Organizer, EmplaceDirectFunction) {
     entt::organizer organizer;
     entt::registry registry;
     clazz instance;
@@ -309,7 +314,7 @@ TEST(Organizer, EmplaceDirectFunction) {
     ASSERT_EQ(graph[2u].out_edges()[0u], 3u);
 
     for(auto &&vertex: graph) {
-        typename entt::organizer::function_type *cb = vertex.callback();
+        entt::organizer::function_type *cb = vertex.callback();
         ASSERT_NO_THROW(cb(vertex.data(), registry));
     }
 
@@ -318,7 +323,7 @@ TEST(Organizer, EmplaceDirectFunction) {
     ASSERT_EQ(organizer.graph().size(), 0u);
 }
 
-TEST(Organizer, SyncPoint) {
+TEST_F(Organizer, SyncPoint) {
     entt::organizer organizer;
     entt::registry registry;
     clazz instance;
@@ -376,12 +381,41 @@ TEST(Organizer, SyncPoint) {
     ASSERT_EQ(graph[4u].out_edges()[0u], 5u);
 
     for(auto &&vertex: graph) {
-        typename entt::organizer::function_type *cb = vertex.callback();
+        entt::organizer::function_type *cb = vertex.callback();
         ASSERT_NO_THROW(cb(vertex.data(), registry));
     }
 }
 
-TEST(Organizer, Override) {
+TEST_F(Organizer, ConstRegistry) {
+    entt::organizer organizer;
+    entt::registry registry;
+
+    organizer.emplace<&clazz::const_registry_first>("first");
+    organizer.emplace<&clazz::const_registry_second>("second");
+
+    const auto graph = organizer.graph();
+
+    ASSERT_EQ(graph.size(), 2u);
+
+    ASSERT_STREQ(graph[0u].name(), "first");
+    ASSERT_STREQ(graph[1u].name(), "second");
+
+    ASSERT_TRUE(graph[0u].top_level());
+    ASSERT_TRUE(graph[1u].top_level());
+
+    ASSERT_EQ(graph[0u].in_edges().size(), 0u);
+    ASSERT_EQ(graph[1u].in_edges().size(), 0u);
+
+    ASSERT_EQ(graph[0u].out_edges().size(), 0u);
+    ASSERT_EQ(graph[1u].out_edges().size(), 0u);
+
+    for(auto &&vertex: graph) {
+        entt::organizer::function_type *cb = vertex.callback();
+        ASSERT_NO_THROW(cb(vertex.data(), registry));
+    }
+}
+
+TEST_F(Organizer, Override) {
     entt::organizer organizer;
 
     organizer.emplace<&ro_int_rw_char_double, const char, const double>("t1");
@@ -413,7 +447,7 @@ TEST(Organizer, Override) {
     ASSERT_EQ(graph[1u].out_edges()[0u], 2u);
 }
 
-TEST(Organizer, Prepare) {
+TEST_F(Organizer, Prepare) {
     entt::organizer organizer;
     entt::registry registry;
     clazz instance;
@@ -444,7 +478,7 @@ TEST(Organizer, Prepare) {
     ASSERT_EQ(std::as_const(registry).storage<double>(), nullptr);
 }
 
-TEST(Organizer, Dependencies) {
+TEST_F(Organizer, Dependencies) {
     entt::organizer organizer;
     clazz instance;
 
@@ -491,7 +525,7 @@ TEST(Organizer, Dependencies) {
     ASSERT_EQ(*buffer[0u], entt::type_id<char>());
 }
 
-TEST(Organizer, ToArgsIntegrity) {
+TEST_F(Organizer, ToArgsIntegrity) {
     entt::organizer organizer;
     entt::registry registry;
 
